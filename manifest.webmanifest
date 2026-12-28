@@ -1,0 +1,16 @@
+{
+  "name": "VoiceTrust",
+  "short_name": "VoiceTrust",
+  "description": "A voice check that knows when it is not sure. Everything runs on your own device.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e8ebf6",
+  "theme_color": "#e8ebf6",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

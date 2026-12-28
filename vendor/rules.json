@@ -1,0 +1,1 @@
+{"first": {"slope": 22.985915, "offset": -9.661947}, "second": {"slope": 27.540873, "offset": -11.667735}, "note": "Learned from LibriSpeech dev-clean (CC BY 4.0) and 200 speakers of OpenSLR 53 (CC BY-SA 4.0) by experiments/day08_bangla.py", "model_bytes": 12470583}
