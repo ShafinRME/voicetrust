@@ -41,7 +41,8 @@ addEventListener("install", (event) => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);
   for (const path of Object.keys(FILES)) {
     if (await cache.match(key(path))) continue; // unchanged since the last version
-    const response = await fetch(new URL(path, registration.scope));
+    // Ask the server whether the copy in the browser is still the newest; otherwise an update could mix versions.
+    const response = await fetch(new URL(path, registration.scope), { cache: "no-cache" });
     if (!response.ok) throw new Error(`${path}: ${response.status}`);
     const body = await response.arrayBuffer();
     const print = [...new Uint8Array(await crypto.subtle.digest("SHA-256", body))].map((b) => b.toString(16).padStart(2, "0")).join("");
