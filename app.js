@@ -1,17 +1,17 @@
-import { decide, percent } from "./lib/decision.js";
+import { decideAmong, percent } from "./lib/decision.js";
+import { current, number, onSwitch, t, writeAll } from "./lib/language.js";
+import { keepOffline } from "./lib/offline.js";
 import { measure, NEED_SNR_DB, problems, trim } from "./lib/quality.js";
-import { speechPieces, canRecord, Recorder } from "./lib/recorder.js";
-import { TEXT } from "./lib/text.js";
-import { combine, forget, load, oddOneOut, save, similarity } from "./lib/voiceprint.js";
+import { canRecord, readFile, Recorder, speechPieces } from "./lib/recorder.js";
+import { addPerson, clearHistory, combine, history, MOST, oddOneOut, people, record, removePerson, similarity } from "./lib/voiceprint.js";
 
 const $ = (id) => document.getElementById(id);
-const remember = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* not allowed here */ } } };
-let language = remember.get("voicetrust.language") ?? (navigator.language.startsWith("bn") ? "bn" : "en");
-const t = (key) => TEXT[language][key];
-const number = (v) => v.toLocaleString(language === "bn" ? "bn-BD" : "en", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fill = (key, values) => Object.entries(values).reduce((text, [k, v]) => text.replace(`{${k}}`, v), t(key));
 const heard = (seconds) => `${number(seconds)} ${t("heard")}. ${t("pause")}`;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const bringIn = (e) => e.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });
+/** What to call a saved person, also when no name was given. */
+const nameOf = (list, i) => list[i].name || (list.length === 1 ? t("me") : fill("person", { n: number(i + 1, 0) }));
 
 // ---- The voice model, in its own thread ----
 let rules = null, modelState = "loading", progress = 0, nextId = 0, keptOffline = false;
@@ -21,8 +21,12 @@ const failAll = () => { modelState = "failed"; for (const w of waiting.values())
 worker.onerror = failAll;
 worker.onmessage = ({ data }) => {
   if ("progress" in data) progress = data.progress;
-  else if (data.ready) { rules = data.rules; modelState = "ready"; keepOffline(); }
-  else if (data.failed) return failAll();
+  else if (data.ready) {
+    rules = data.rules;
+    modelState = "ready";
+    // After the model has arrived, so that nothing is fetched twice.
+    keepOffline().then((kept) => { keptOffline = kept; showModel(); });
+  } else if (data.failed) return failAll();
   else { const w = waiting.get(data.id); waiting.delete(data.id); data.error ? w?.reject(new Error(data.error)) : w?.resolve(data.vector); return; }
   showModel();
 };
@@ -31,18 +35,6 @@ const embed = (audio) => new Promise((resolve, reject) => {
   waiting.set(++nextId, { resolve, reject });
   worker.postMessage({ id: nextId, audio });
 });
-
-// Save the page for use without internet, after the model has arrived so nothing is fetched twice.
-// On localhost the newest files are wanted, so nothing is kept there.
-async function keepOffline() {
-  if (!navigator.serviceWorker || location.hostname === "localhost") return;
-  try {
-    await navigator.serviceWorker.register("sw.js");
-    await navigator.serviceWorker.ready;
-    keptOffline = true;
-    showModel();
-  } catch { /* the page still works, only not without internet next time */ }
-}
 
 function showModel() {
   $("progress").hidden = modelState !== "loading";
@@ -93,7 +85,8 @@ async function listen(onSound) {
 // ---- Saving a voice: three sentences ----
 const fresh = () => ({ state: "new", levels: [], note: null, vector: null });
 const clips = [fresh(), fresh(), fresh()];
-let active = -1;
+let active = -1, adding = false;
+const enrolling = () => adding || !people().length;
 
 const rows = clips.map((_, i) => {
   const li = document.createElement("li");
@@ -127,8 +120,9 @@ async function enrol(i) {
   } catch { Object.assign(clips[i], { state: "redo", note: "model_failed" }); }
   busy = false;
   show();
-  if (load()) return $("speak").focus();
+  if (!enrolling()) { bringIn($("check")); return $("speak").focus({ preventScroll: true }); }
   const next = rows[clips.findIndex((c) => c.state !== "good")];
+  if (!next) return;
   bringIn(next.li);
   next.button.focus({ preventScroll: true });
 }
@@ -136,26 +130,44 @@ async function enrol(i) {
 function finish() {
   const vectors = clips.map((c) => c.vector), odd = oddOneOut(vectors, rules.first);
   if (odd >= 0) return Object.assign(clips[odd], { state: "redo", note: "different", vector: null });
-  say(save(combine(vectors)) ? "saved_now" : "no_storage");
-  clips.forEach((c) => Object.assign(c, fresh()));
+  say(addPerson($("name").value, combine(vectors)) ? "saved_now" : "no_storage");
+  leaveEnrol();
 }
 
+function leaveEnrol() {
+  adding = false;
+  $("name").value = "";
+  clips.forEach((c) => Object.assign(c, fresh()));
+  startOver();
+}
+
+$("add").onclick = () => {
+  if (people().length >= MOST) return say("full");
+  adding = true;
+  say(null);
+  show();
+  scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" });
+  $("name").focus({ preventScroll: true });
+};
+$("cancel").onclick = () => { leaveEnrol(); say(null); show(); $("add").focus(); };
+
 // ---- Checking a voice ----
-const check = { tries: [], results: [], levels: [], note: null, phrase: 1 + Math.floor(Math.random() * 4) };
-const startOver = () => Object.assign(check, { tries: [], results: [], levels: [], note: null, phrase: (check.phrase % 4) + 1 });
+const check = { tries: [], results: [], levels: [], note: null, phrase: 1 + Math.floor(Math.random() * 4), file: false };
+function startOver() { Object.assign(check, { tries: [], results: [], levels: [], note: null, phrase: (check.phrase % 4) + 1, file: false }); }
+const nextTry = () => { if (check.results.length && (testing || check.results.at(-1).decision !== "ask_again")) startOver(); };
 
 // Open the page with ?test to measure several people: every check stands alone and is listed.
 const testing = new URLSearchParams(location.search).has("test");
 $("copy").onclick = async () => { $("log").select(); await navigator.clipboard.writeText($("log").value); };
-function writeDown({ score, quality }, { probability }) {
+function writeDown({ scores, quality }, { probability }) {
   const n = $("log").value.split("\n").length;
-  $("log").value += `${n}. ${$("who").value}: similarity ${score.toFixed(3)}, ${(100 * probability).toFixed(1)}%, speech ${quality.speech_s.toFixed(1)} s, above background ${quality.snr_db.toFixed(0)} dB\n`;
+  $("log").value += `${n}. ${$("who").value}: similarity ${scores.map((s) => s.toFixed(3)).join(" / ")}, ${(100 * probability).toFixed(1)}%, speech ${quality.speech_s.toFixed(1)} s, above background ${quality.snr_db.toFixed(0)} dB\n`;
 }
 
-async function verify() {
+async function speak() {
   if (recorder) return recorder.stop?.();
   if (busy) return;
-  if (check.results.length && (testing || check.results.at(-1).decision !== "ask_again")) startOver();
+  nextTry();
   Object.assign(check, { levels: [], note: "listening" });
   const audio = await listen((levels, seconds) => {
     Object.assign(check, { levels, note: seconds });
@@ -163,18 +175,37 @@ async function verify() {
     drawStrip($("strip"), levels, true);
   });
   if (!audio) { check.note = null; return show(); }
-  const quality = measure(audio);
+  await judge(audio, false);
+}
+
+async function useFile(file) {
+  if (!file || recorder || busy) return;
+  say(null);
+  nextTry();
+  if (file.size > 25e6) { check.note = "file_long"; return show(); }
+  busy = true;
+  Object.assign(check, { levels: [], note: "file_reading" });
+  show();
+  let audio;
+  try { audio = await readFile(file); } catch { busy = false; check.note = "file_bad"; return show(); }
+  await judge(audio, true);
+}
+
+async function judge(audio, fromFile) {
+  const quality = measure(audio), saved = people();
   // Silence is not a try: nobody has spoken yet.
-  if (quality.speech_s < 0.5 || problems(audio) === "too_quiet") { check.note = "no_speech"; return show(); }
+  if (quality.speech_s < 0.5 || problems(audio) === "too_quiet") { busy = false; check.note = "no_speech"; return show(); }
   busy = true;
   check.note = "working";
   show();
   try {
-    const score = similarity(await embed(trim(audio)), load().vector);
-    check.tries.push({ score, quality });
-    check.results.push(decide(check.tries, rules));
+    const vector = await embed(trim(audio));
+    check.tries.push({ scores: saved.map((p) => similarity(vector, p.vector)), quality });
+    const result = decideAmong(check.tries, rules);
+    check.results.push(result);
+    Object.assign(check, { note: null, file: fromFile });
+    record({ at: Date.now(), decision: result.decision, name: saved.length > 1 ? nameOf(saved, result.who) : "", several: saved.length > 1, probability: result.probability, file: fromFile });
     if (testing) writeDown(check.tries[0], check.results[0]);
-    check.note = null;
   } catch { check.note = "model_failed"; }
   busy = false;
   show();
@@ -183,40 +214,79 @@ async function verify() {
 
 const place = (result) => `${50 + (50 * Math.max(-11.4, Math.min(11.4, result.evidence))) / 12}%`;
 
-function showAnswer() {
-  const last = check.results.at(-1);
+function showAnswer(saved) {
+  const last = check.results.at(-1), several = saved.length > 1;
   $("answer").hidden = !last || Boolean(recorder) || busy;
-  if (!last) return;
+  if (!last || !saved[last.who]) return;
+  const values = { name: nameOf(saved, last.who), p: percent(last.probability, current()) };
   $("answer").dataset.decision = last.decision;
-  $("verdict").textContent = t(`v_${last.decision}`);
-  $("sure").textContent = t(last.decision === "reject" ? "sure_reject" : "sure").replace("{p}", percent(last.probability, language));
-  $("why").textContent = last.decision === "not_verified" ? t("why_not_verified") : last.reason ? t(`why_${last.reason}`) : "";
+  const title = several ? { accept: "v_is", reject: "v_nobody", ask_again: "v_maybe", not_verified: "v_not_verified" }[last.decision] : `v_${last.decision}`;
+  $("verdict").textContent = fill(title, values);
+  const no = last.decision === "reject";
+  $("sure").textContent = fill(several ? (no ? "sure_nobody" : "sure_is") : no ? "sure_reject" : "sure", values);
+  const why = last.decision === "not_verified" ? t("why_not_verified") : last.reason ? t(`why_${last.reason}`) : "";
+  $("why").textContent = [why, check.file ? t("file_note") : ""].filter(Boolean).join(" ");
   $("why").hidden = !$("why").textContent;
+  $("zone-no").textContent = t(several ? "zone_nobody" : "zone_no");
+  $("zone-yes").textContent = t(several ? "zone_saved" : "zone_yes");
   $("now").style.left = place(last);
   $("before").hidden = check.results.length < 2;
   if (check.results.length > 1) $("before").style.left = place(check.results[0]);
+}
+
+function showPeople(saved) {
+  $("people").replaceChildren(...saved.map((p, i) => {
+    const li = document.createElement("li"), remove = document.createElement("button"), name = nameOf(saved, i);
+    li.className = "person";
+    li.append(name, remove);
+    Object.assign(remove, { type: "button", textContent: "×", disabled: busy || Boolean(recorder) });
+    remove.setAttribute("aria-label", fill("remove", { name }));
+    remove.onclick = () => {
+      removePerson(p.id);
+      startOver();
+      say("removed");
+      show();
+      (people().length ? $("speak") : rows[0].button).focus();
+    };
+    return li;
+  }));
+}
+
+function showHistory() {
+  const list = history();
+  $("history").hidden = !list.length || enrolling();
+  const when = new Intl.DateTimeFormat(current() === "bn" ? "bn-BD" : "en", { dateStyle: "medium", timeStyle: "short" });
+  $("checks").replaceChildren(...list.map((h) => {
+    const li = document.createElement("li"), what = document.createElement("span"), time = document.createElement("time");
+    const answer = h.several && h.decision === "accept" ? h.name : t(h.several && h.decision === "reject" ? "h_nobody" : `h_${h.decision}`);
+    what.textContent = `${answer}, ${percent(h.probability, current())}%${h.file ? ` (${t("from_file")})` : ""}`;
+    time.textContent = when.format(h.at);
+    time.dateTime = new Date(h.at).toISOString();
+    li.append(what, time);
+    return li;
+  }));
 }
 
 // ---- The page ----
 const words = (note, snr) => {
   if (typeof note === "number") return heard(note);
   if (!note) return "";
-  const more = note === "too_noisy" ? ` ${t("above_noise").replace("{is}", number(snr)).replace("{needs}", number(NEED_SNR_DB))}` : "";
+  const more = note === "too_noisy" ? ` ${fill("above_noise", { is: number(snr), needs: number(NEED_SNR_DB) })}` : "";
   return t(note) + more;
 };
 
 function show() {
-  const saved = Boolean(load()), listening = Boolean(recorder);
-  document.documentElement.lang = language;
-  for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.dataset.t);
-  $("language").textContent = t("language");
-  $("language").lang = language === "en" ? "bn" : "en";
-  $("title").textContent = t(saved ? "title_check" : "title");
-  $("intro").textContent = t(saved ? "intro_check" : "intro");
-  $("sentences").hidden = saved;
-  $("check").hidden = $("saved").hidden = !saved;
-  $("test").hidden = !saved || !testing;
+  writeAll();
+  const saved = people(), enrol = enrolling(), listening = Boolean(recorder);
+  $("title").textContent = t(enrol ? (saved.length ? "title_add" : "title") : saved.length > 1 ? "title_who" : "title_check");
+  $("intro").textContent = t(enrol ? (saved.length ? "intro_add" : "intro") : "intro_check");
+  $("enrol").hidden = !enrol;
+  $("check").hidden = $("saved").hidden = enrol;
+  $("cancel").hidden = !saved.length;
+  $("cancel").disabled = $("name").disabled = busy || listening;
+  $("test").hidden = enrol || !testing;
   $("message").textContent = message ? t(message) : "";
+  $("people-note").hidden = saved.length < 2;
 
   const next = clips.findIndex((c) => c.state !== "good");
   rows.forEach((r, i) => {
@@ -234,20 +304,23 @@ function show() {
   $("phrase").textContent = t(`c${check.phrase}`);
   $("speak").textContent = t(listening ? "stop" : !last ? "check" : last === "ask_again" && !testing ? "repeat" : "check_again");
   $("speak").disabled = busy;
-  $("delete").disabled = busy || listening;
+  $("choose").disabled = $("add").disabled = $("clear").disabled = busy || listening;
+  $("choose").hidden = listening;
+  $("add").hidden = saved.length >= MOST;
   $("heard").textContent = words(check.note);
   drawStrip($("strip"), check.levels, listening);
-  showAnswer();
+  showPeople(saved);
+  showAnswer(saved);
+  showHistory();
   showModel();
 }
 
-$("speak").onclick = verify;
-$("delete").onclick = () => { forget(); startOver(); say("deleted"); show(); rows[0].button.focus(); };
-$("language").onclick = () => {
-  language = language === "en" ? "bn" : "en";
-  remember.set("voicetrust.language", language);
-  show();
-};
-addEventListener("resize", () => show());
+$("speak").onclick = speak;
+$("choose").onclick = () => $("file").click();
+$("file").onchange = () => { const [file] = $("file").files; useFile(file); $("file").value = ""; };
+$("clear").onclick = () => { clearHistory(); show(); $("speak").focus(); };
+onSwitch(show);
+let width = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; show(); } });
 if (!canRecord()) say("unsupported");
 show();

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data:">
+<title>Check a voice | VoiceTrust</title>
+<meta name="description" content="A voice check that knows when it is not sure. Everything runs on your own device.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cg stroke='%2327306b' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M2.5 6.5v3M6.2 3v10M9.8 5v6M13.5 7v2'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<meta name="theme-color" content="#e8ebf6">
+<meta property="og:title" content="VoiceTrust">
+<meta property="og:description" content="A voice check that knows when it is not sure. Everything runs on your own device.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="./">VoiceTrust</a>
+  <button id="language" class="plain" type="button"></button>
+</header>
+<main>
+  <section class="lead">
+    <h1 id="title"></h1>
+    <p id="intro"></p>
+    <div class="model" id="model"><span id="model-text" role="status"></span><progress id="progress" max="1" value="0" aria-labelledby="model-text"></progress></div>
+  </section>
+  <section class="work">
+    <div id="enrol" hidden>
+      <div class="name"><label for="name" data-t="name"></label><input id="name" maxlength="30" autocomplete="off"></div>
+      <ol id="sentences"></ol>
+      <button id="cancel" class="quiet" type="button" data-t="cancel"></button>
+    </div>
+    <div id="check" class="check" hidden>
+      <div class="people"><span class="notice" data-t="comparing"></span><ul id="people"></ul><button id="add" class="plain" type="button" data-t="add"></button></div>
+      <p class="sentence" id="phrase"></p>
+      <canvas id="strip" aria-hidden="true"></canvas>
+      <div class="row"><button id="speak" type="button" class="main" aria-describedby="phrase"></button><button id="choose" type="button" class="quiet" data-t="file"></button><input id="file" type="file" accept="audio/*,.opus,.m4a,.ogg" hidden><output id="heard"></output></div>
+      <div id="answer" class="answer" hidden>
+        <h2 id="verdict" tabindex="-1"></h2>
+        <p id="sure"></p>
+        <div class="scale" aria-hidden="true">
+          <div class="zones"><i></i><i></i><i></i><b id="before" hidden></b><b id="now"></b></div>
+          <div class="names"><span id="zone-no"></span><span data-t="zone_unsure"></span><span id="zone-yes"></span></div>
+        </div>
+        <p id="why"></p>
+      </div>
+      <p class="notice" id="people-note" data-t="people_note" hidden></p>
+      <p class="notice" data-t="limits"></p>
+    </div>
+    <details id="history" class="history" hidden><summary data-t="history"></summary><ol id="checks"></ol><button id="clear" class="quiet" type="button" data-t="clear"></button></details>
+    <p id="saved" class="notice saved" data-t="saved_note" hidden></p>
+    <div id="test" class="check" hidden>
+      <p>Test mode. Every check counts on its own and is written below. Nothing is sent anywhere.</p>
+      <label>Who is speaking now? <input id="who" value="me" autocomplete="off"></label>
+      <textarea id="log" rows="12" readonly aria-label="Results"></textarea>
+      <button id="copy" class="quiet" type="button">Copy results</button>
+    </div>
+    <p id="message" class="message" role="status"></p>
+  </section>
+  <section class="more">
+    <p id="ready" hidden></p>
+    <p data-t="notice"></p>
+    <h2 data-t="how"></h2>
+    <details><summary data-t="q1"></summary><p data-t="q1_text"></p></details>
+    <details><summary data-t="q2"></summary><p data-t="q2_text"></p></details>
+    <details><summary data-t="q3"></summary><p data-t="q3_text"></p></details>
+    <details><summary data-t="q4"></summary><p data-t="q4_text"></p></details>
+  </section>
+</main>
+<footer><p><span data-t="made_by"></span> <a href="https://github.com/ShafinRME/voicetrust#readme" data-t="credits"></a></p></footer>
+<noscript>VoiceTrust needs JavaScript, because your voice is processed in this browser and not on a server.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
