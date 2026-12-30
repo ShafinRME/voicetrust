@@ -16,11 +16,11 @@ On people the system had never heard:
 
 | | 40 English speakers, clean sound | 200 Bangladeshi speakers, short phone recordings |
 |---|---|---|
-| Equal error rate | 0.38% (95% interval 0.0% to 1.0%) | 2.4% (95% interval 1.7% to 3.1%) |
+| Equal error rate | 0.45% (95% interval 0.0% to 0.99%) | 2.2% (95% interval 1.7% to 2.9%) |
 
-With its three answers, it let in 0.02% of strangers in the Bangladeshi test. The price: 12.1% of the right people were not let in after two tries. The two groups differ in microphones, length and noise as well as language.
+With its three answers, it let in 0.02% of strangers in the Bangladeshi test. The price: 12.0% of the right people were not let in after two tries. The Bangla recordings are much shorter. English cut to the same lengths has an error rate of 1.31%, so length explains about half of the difference. The rest may be language, phones, rooms or speakers.
 
-With three saved people it is stricter: it recognised 75% of them, against 88% with one, and never named the wrong person in that test.
+With three saved people it is stricter: it recognised 76% of them, against 88% with one, and never named the wrong person in that test.
 
 **Random numbers against recordings.** On people the system had never heard, the right five numbers were accepted at the first try 96.2% of the time in English, 99.2% in Indian English and 95.8% in Bangla, and 92.7% to 95.2% with noise. A recording with other numbers passed less than once in 2,000 times. For one of the ten Bangla speakers only 78% of right answers passed. Somebody with a recording of every digit could still join them.
 
