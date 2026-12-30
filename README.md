@@ -2,6 +2,8 @@
 
 **A voice check that knows when it is not sure.** Open it: https://shafinrme.github.io/voicetrust/
 
+[Watch the demo, 80 seconds](docs/VoiceTrust_Demo.mp4) · [One-page summary](docs/VoiceTrust_One_Page_Summary.pdf) · [Four-page technical report](docs/VoiceTrust_Report.pdf)
+
 Save your voice with three short sentences and two rows of numbers. Then say five random numbers and get one of three answers: the same, not the same, or not sure. It works in English and Bangla, on a phone or a computer, with no account.
 
 You can also save up to three people and ask who is speaking, check an audio file from your device, look back at your last answers, and see your own voice as a live 3D landscape.
@@ -48,7 +50,9 @@ Download this folder and run `python -m http.server` in it. Then open http://loc
 | `lib/home-data.js` | The landscape is the loudness of one LibriSpeech clip (2035-147960-0001). The two hills are the similarities of 200 speakers of OpenSLR 53 | CC BY 4.0 and CC BY-SA 4.0 |
 | `vendor/rules.json` | Learned from [LibriSpeech](https://www.openslr.org/12) by V. Panayotov, G. Chen, D. Povey and S. Khudanpur (CC BY 4.0), [OpenSLR 53](https://www.openslr.org/53) by Google, noise from [DEMAND](https://zenodo.org/records/1227121) by J. Thiemann, N. Ito and E. Vincent (CC BY 4.0), and rooms from [OpenSLR 28](https://www.openslr.org/28) (Apache 2.0) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 
-No recordings are included here.
+The demo video contains digits from BanglaNum (CC BY 4.0), joined into strings. No other recordings are included here.
+
+The report has not been peer reviewed. An AI assistant (Claude) helped with the code and the text; the report says how.
 
 ## Author
 
